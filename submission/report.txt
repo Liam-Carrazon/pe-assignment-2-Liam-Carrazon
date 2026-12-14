@@ -1,0 +1,258 @@
+SASM Foundations - Assignment 2 - evidence report
+Collected at : 2026-12-14 22:45:40 UTC
+GitHub user  : liam-carrazon
+Host machine : MINGW64_NT-10.0-26200 x86_64
+
+===== 1. Specification this server is supposed to match =====
+  company      Cedar Cycling
+  domain       cedar76.lab (extra name portal.cedar76.lab)
+  server       10.244.249.28 in 10.244.249.0/24
+  dhcp         10.244.249.100 - 10.244.249.192, lease 7200 s
+  host ports   dns 5474, http 8120, https 8523
+  firewall     extra: tcp/5000 from 10.244.249.0/24
+  limits       0.75 cpu, 256m
+
+===== Summary =====
+No warnings: every outside test gave the expected result.
+
+
+===== 2. DNS configuration (inside the server) =====
+
+$ named-checkconf -z 2>&1 | tail -n 20; echo "exit code: ${PIPESTATUS[0]}"
+zone cedar76.lab/IN: loaded serial 2026121401
+zone 249.244.10.in-addr.arpa/IN: loaded serial 2026121401
+zone localhost/IN: loaded serial 2
+zone 127.in-addr.arpa/IN: loaded serial 1
+zone 0.in-addr.arpa/IN: loaded serial 1
+zone 255.in-addr.arpa/IN: loaded serial 1
+exit code: 0
+
+$ pgrep -a named || echo '(named is not running)'
+75 /usr/sbin/named -u bind
+
+$ grep -Ev '^\s*(//|$)' /etc/bind/named.conf.local
+zone "cedar76.lab" { type master; file "/etc/bind/db.cedar76.lab"; };
+zone "249.244.10.in-addr.arpa"    { type master; file "/etc/bind/db.10.244.249"; };
+
+
+===== 3. DNS answers from outside (host port 5474) =====
+
+$ dig @host -p 5474 cedar76.lab SOA +short   (from outside the server)
+ns1.cedar76.lab. admin.cedar76.lab. 2026121401 3600 900 604800 86400
+
+$ dig @host -p 5474 cedar76.lab NS +short   (from outside the server)
+ns1.cedar76.lab.
+
+$ dig @host -p 5474 ns1.cedar76.lab A +short   (from outside the server)
+10.244.249.28
+
+$ dig @host -p 5474 www.cedar76.lab A +short   (from outside the server)
+10.244.249.28
+
+$ dig @host -p 5474 portal.cedar76.lab A +short   (from outside the server)
+www.cedar76.lab.
+10.244.249.28
+
+$ dig @host -p 5474 -x 10.244.249.28 +short   (from outside the server)
+www.cedar76.lab.
+
+
+===== 4. DHCP =====
+
+$ dhcpd -t -cf /etc/dhcp/dhcpd.conf 2>&1 | tail -n 4; echo "exit code: ${PIPESTATUS[0]}"
+For info, please visit https://www.isc.org/software/dhcp/
+Config file: /etc/dhcp/dhcpd.conf
+Database file: /var/lib/dhcp/dhcpd.leases
+PID file: /var/run/dhcpd.pid
+exit code: 0
+
+$ grep -Ev '^\s*(#|$)' /etc/dhcp/dhcpd.conf
+authoritative;
+default-lease-time 7200;
+max-lease-time 7200;
+option domain-name "cedar76.lab";
+option domain-name-servers 10.244.249.28;
+subnet 10.244.249.0 netmask 255.255.255.0 {
+  range 10.244.249.100 10.244.249.192;
+  option routers 10.244.249.1;
+  option domain-name-servers 10.244.249.28;
+  option domain-name "cedar76.lab";
+}
+
+$ grep -E '^INTERFACES' /etc/default/isc-dhcp-server
+INTERFACESv4="eth0"
+INTERFACESv6=""
+
+$ pgrep -a dhcpd || echo '(dhcpd is not running)'
+139 /usr/sbin/dhcpd -4 -q -cf /etc/dhcp/dhcpd.conf eth0
+
+
+===== 5. Apache virtual hosts =====
+
+$ apache2ctl -S 2>&1
+AH00558: apache2: Could not reliably determine the server's fully qualified domain name, using 10.244.249.28. Set the 'ServerName' directive globally to suppress this message
+VirtualHost configuration:
+*:80                   www.cedar76.lab (/etc/apache2/sites-enabled/cedar76.lab.conf:1)
+*:443                  www.cedar76.lab (/etc/apache2/sites-enabled/cedar76.lab.conf:7)
+ServerRoot: "/etc/apache2"
+Main DocumentRoot: "/var/www/html"
+Main ErrorLog: "/var/log/apache2/error.log"
+Mutex ssl-stapling-refresh: using_defaults
+Mutex ssl-stapling: using_defaults
+Mutex ssl-cache: using_defaults
+Mutex default: dir="/var/run/apache2/" mechanism=default 
+Mutex watchdog-callback: using_defaults
+PidFile: "/var/run/apache2/apache2.pid"
+Define: DUMP_VHOSTS
+Define: DUMP_RUN_CFG
+User: name="www-data" id=33
+Group: name="www-data" id=33
+
+$ ls -l /etc/apache2/sites-enabled/ /etc/apache2/conf-enabled/
+/etc/apache2/conf-enabled/:
+total 0
+lrwxrwxrwx 1 root root 30 Dec 14 20:13 charset.conf -> ../conf-available/charset.conf
+lrwxrwxrwx 1 root root 44 Dec 14 20:13 localized-error-pages.conf -> ../conf-available/localized-error-pages.conf
+lrwxrwxrwx 1 root root 46 Dec 14 20:13 other-vhosts-access-log.conf -> ../conf-available/other-vhosts-access-log.conf
+lrwxrwxrwx 1 root root 31 Dec 14 20:13 security.conf -> ../conf-available/security.conf
+lrwxrwxrwx 1 root root 36 Dec 14 20:13 serve-cgi-bin.conf -> ../conf-available/serve-cgi-bin.conf
+
+/etc/apache2/sites-enabled/:
+total 0
+lrwxrwxrwx 1 root root 35 Dec 14 21:13 cedar76.lab.conf -> ../sites-available/cedar76.lab.conf
+
+
+===== 6. HTTP and HTTPS from outside (host ports 8120 and 8523) =====
+
+$ curl -sI http://www.cedar76.lab:8120/   (from outside the server)
+HTTP/1.1 301 Moved Permanently
+Location: https://www.cedar76.lab/
+
+$ curl -k https://www.cedar76.lab:8523/   (from outside the server)
+<html><body><h1>Cedar Cycling</h1></body></html>
+
+$ curl -k https://portal.cedar76.lab:8523/ (status code)   (from outside the server)
+200
+
+
+===== 7. TLS certificate as a client sees it =====
+
+$ openssl s_client -connect host:8523 -servername www.cedar76.lab | openssl x509 -noout -subject -enddate -ext subjectAltName   (from outside the server)
+verify error:num=18:self-signed certificate
+Verification error: self-signed certificate
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+Verify return code: 18 (self-signed certificate)
+subject=CN = www.cedar76.lab
+notAfter=Dec 14 21:01:36 2027 GMT
+X509v3 Subject Alternative Name: 
+    DNS:www.cedar76.lab, DNS:portal.cedar76.lab
+
+
+===== 8. Firewall =====
+
+$ ufw status verbose
+Status: active
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), deny (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+53                         ALLOW IN    Anywhere                  
+67/udp                     ALLOW IN    Anywhere                  
+80/tcp                     ALLOW IN    Anywhere                  
+443/tcp                    ALLOW IN    Anywhere                  
+5000/tcp                   ALLOW IN    10.244.249.0/24           
+53 (v6)                    ALLOW IN    Anywhere (v6)             
+67/udp (v6)                ALLOW IN    Anywhere (v6)             
+80/tcp (v6)                ALLOW IN    Anywhere (v6)             
+443/tcp (v6)               ALLOW IN    Anywhere (v6)             
+
+
+$ iptables -S INPUT; iptables -S ufw-user-input 2>/dev/null
+-P INPUT DROP
+-A INPUT -j ufw-before-logging-input
+-A INPUT -j ufw-before-input
+-A INPUT -j ufw-after-input
+-A INPUT -j ufw-after-logging-input
+-A INPUT -j ufw-reject-input
+-A INPUT -j ufw-track-input
+-N ufw-user-input
+-A ufw-user-input -p tcp -m tcp --dport 53 -j ACCEPT
+-A ufw-user-input -p udp -m udp --dport 53 -j ACCEPT
+-A ufw-user-input -p udp -m udp --dport 67 -j ACCEPT
+-A ufw-user-input -p tcp -m tcp --dport 80 -j ACCEPT
+-A ufw-user-input -p tcp -m tcp --dport 443 -j ACCEPT
+-A ufw-user-input -s 10.244.249.0/24 -p tcp -m tcp --dport 5000 -j ACCEPT
+
+
+===== 9. Resource limits =====
+
+$ cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max
+75000 100000
+268435456
+
+$ docker inspect (HostConfig)   (from outside the server)
+NanoCpus=750000000 Memory=268435456
+
+
+===== 10. Configuration snapshot =====
+
+$ grep -Ev '^\s*(//|$)' /etc/bind/named.conf.options
+options {
+	directory "/var/cache/bind";
+	dnssec-validation auto;
+	listen-on-v6 { any; };
+};
+
+$ grep -Ev '^\s*(//|$)' /etc/bind/named.conf
+include "/etc/bind/named.conf.options";
+include "/etc/bind/named.conf.local";
+include "/etc/bind/named.conf.default-zones";
+
+$ ls /etc/bind/ /var/lib/bind/
+/etc/bind/:
+bind.keys
+db.0
+db.10.244.249
+db.127
+db.255
+db.cedar76.lab
+db.empty
+db.local
+named.conf
+named.conf.default-zones
+named.conf.local
+named.conf.options
+rndc.key
+zones.rfc1918
+
+/var/lib/bind/:
+
+$ grep -n -e '-j DROP' -e 'dport' /etc/ufw/before.rules
+31:-A ufw-before-input -m conntrack --ctstate INVALID -j DROP
+46:-A ufw-before-input -p udp --sport 67 --dport 68 -j ACCEPT
+64:-A ufw-not-local -j DROP
+68:-A ufw-before-input -p udp -d 224.0.0.251 --dport 5353 -j ACCEPT
+72:-A ufw-before-input -p udp -d 239.255.255.250 --dport 1900 -j ACCEPT
+
+$ grep -E '^(IPV6|DEFAULT_INPUT_POLICY)' /etc/default/ufw
+IPV6=yes
+DEFAULT_INPUT_POLICY="DROP"
+
+$ tail -n 5 /var/log/apache2/error.log
+[Mon Dec 14 21:32:11.764527 2026] [ssl:warn] [pid 210:tid 210] AH01906: www.cedar76.lab:443:0 server certificate is a CA certificate (BasicConstraints: CA == TRUE !?)
+[Mon Dec 14 21:32:11.784683 2026] [ssl:warn] [pid 211:tid 211] AH01906: www.cedar76.lab:443:0 server certificate is a CA certificate (BasicConstraints: CA == TRUE !?)
+[Mon Dec 14 21:32:11.791817 2026] [mpm_event:notice] [pid 211:tid 211] AH00489: Apache/2.4.72 (Debian) OpenSSL/3.0.22 configured -- resuming normal operations
+[Mon Dec 14 21:32:11.791867 2026] [core:notice] [pid 211:tid 211] AH00094: Command line: '/usr/sbin/apache2'
+
+
+===== 11. Your commits =====
+
+$ git log --format="%h %ad %s" --date=iso
+eff9f80 2026-12-14 23:23:24 +0100 part 3 + fault: remove hidden https DROP from ufw before.rules
+5605b4b 2026-12-14 22:37:25 +0100 part 2: apache vhost, https, redirect
+d4592de 2026-12-14 21:59:48 +0100 part 1: dns zones and dhcp
+f0e80d4 2026-12-14 20:22:35 +0100 part 4: resource limit 0.75 cpu/256m
+b853391 2026-12-14 20:19:50 +0100 personalise: spec and env
+f3f8ffa 2026-12-14 20:04:29 +0100 Initial commit
