@@ -1,0 +1,13 @@
+# Never commit private keys.
+*.key
+*.pem
+id_*
+!*.pub
+
+# The zip you upload to Toledo - never commit it.
+*.zip
+
+.DS_Store
+
+# NOTE: .env and spec.md are generated but MUST be committed - they are your
+# personal specification, not secrets. Do not add them here.
