@@ -28,6 +28,8 @@ services:
     stdin_open: true
     tty: true
     # --- Part 4: resource limits (edit only between these lines) ---
+    cpus: "0.75"
+    mem_limit: 256m
     # --- end of part 4 ---
 
 networks:
