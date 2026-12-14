@@ -1,0 +1,2 @@
+zone "cedar76.lab" { type master; file "/etc/bind/db.cedar76.lab"; };
+zone "249.244.10.in-addr.arpa"    { type master; file "/etc/bind/db.10.244.249"; };

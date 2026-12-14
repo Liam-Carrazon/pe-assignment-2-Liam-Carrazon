@@ -1,0 +1,6 @@
+$TTL 86400
+@       IN SOA ns1.cedar76.lab. admin.cedar76.lab. ( 2026121401 3600 900 604800 86400 )
+@       IN NS    ns1.cedar76.lab.
+ns1     IN A     10.244.249.28
+www     IN A     10.244.249.28
+portal  IN CNAME www.cedar76.lab.

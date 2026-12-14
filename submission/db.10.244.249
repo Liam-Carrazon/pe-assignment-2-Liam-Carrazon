@@ -1,0 +1,4 @@
+$TTL 86400
+@       IN SOA ns1.cedar76.lab. admin.cedar76.lab. ( 2026121401 3600 900 604800 86400 )
+@       IN NS  ns1.cedar76.lab.
+28   IN PTR www.cedar76.lab.
